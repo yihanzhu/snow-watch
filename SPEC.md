@@ -38,9 +38,9 @@ Open the private repository `snow-watch-run` on GitHub. "Snow now" is the pinned
 ## Choices
 
 - Alerts go through GitHub, because that needs no new account and no key.
-- The code is public. The followed resorts, "Snow now" and the alerts are in the private repository, which belongs to this product. It runs the program at 6:17 and 16:17 Toronto time, from November to April. Its files are complete before the work starts, and agents change none of them.
+- The code is public. The followed resorts, "Snow now" and the alerts are in the private repository, which belongs to this product. Its timetable starts the program every six hours, at 0:17, 6:17, 12:17 and 18:17 Toronto time, from November to April. GitHub is often some hours late with a timetable, so four runs a day keep the numbers fresh. Its files are complete before the work starts, and agents change none of them.
 - The timetable runs only the checked version, which the file `RELEASE` names by its commit. The change that writes this file is the last one of a version. Until then the timetable runs nothing.
 - All numbers are forecasts. The page and each alert say so, and link to Open-Meteo, which is free for use that earns no money.
-- Forecasts are wrong at times. With the snow that eastern weather stations measured from December 2024 to March 2025, these rules gave 6 to 8 alerts a month for 5 to 10 places. For 3 of 4 storms of 25 cm or more, they named a good place by the morning of the day with the most snow, and for 3 of 5 on an earlier day. About 1 of 7 named places got less than half of the alert amount.
+- Forecasts are wrong at times. With the snow that eastern weather stations measured from December 2024 to March 2025, these rules, used once a day, gave 6 to 8 alerts a month for 5 to 10 places. Four runs a day can give some more. For 3 of 4 storms of 25 cm or more, they named a good place by the morning of the day with the most snow, and for 3 of 5 on an earlier day. About 1 of 7 named places got less than half of the alert amount.
 
 Budget: 30 PRs and 7 days.
