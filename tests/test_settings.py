@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -27,6 +28,11 @@ class SettingsTest(unittest.TestCase):
 
     def test_the_amount_is_15_when_the_file_names_none(self):
         self.assertEqual(read_settings(self.file('{"resorts": ["Stowe"]}')).alert_cm, 15)
+
+    def test_the_smallest_and_the_largest_amount(self):
+        for amount in (0.1, 1000):
+            path = self.file(json.dumps({"resorts": ["Stowe"], "alert_cm": amount}))
+            self.assertEqual(read_settings(path).alert_cm, amount)
 
     def test_each_mistake_stops_and_is_named(self):
         for text, words in {

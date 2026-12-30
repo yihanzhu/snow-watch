@@ -55,11 +55,12 @@ class ResortsTest(unittest.TestCase):
             self.assertRegex(link, r"^https://[a-z.-]+/\S+$")
 
     def test_local_time(self):
-        noon = datetime(2026, 1, 15, 12, tzinfo=timezone.utc)
-        hours = {region: noon.astimezone(resort.zone).hour
-                 for resort in RESORTS.values() for region in [resort.region]}
-        self.assertEqual(hours, {"Ontario": 7, "Quebec": 7, "New York": 7, "Vermont": 7,
-                                 "British Columbia": 4, "Alberta": 5})
+        # In winter and in summer time.
+        for month, east, pacific, mountain in ((1, 7, 4, 5), (4, 8, 5, 6)):
+            noon = datetime(2026, month, 15, 12, tzinfo=timezone.utc)
+            hours = {resort.region: noon.astimezone(resort.zone).hour for resort in RESORTS.values()}
+            self.assertEqual(hours, {"Ontario": east, "Quebec": east, "New York": east, "Vermont": east,
+                                     "British Columbia": pacific, "Alberta": mountain})
 
 
 if __name__ == "__main__":
