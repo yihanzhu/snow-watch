@@ -9,15 +9,31 @@ import os
 import sys
 import traceback
 from collections.abc import Mapping
+from datetime import datetime, timedelta, timezone
 
 from snow_watch import Stop
 from snow_watch.mode import read_mode
+from snow_watch.resorts import Resort
 from snow_watch.settings import read_settings
+from snow_watch.snow import Hour, Outlook, work_out
+from snow_watch.weather import read_forecasts
 
 
 class Arguments(argparse.ArgumentParser):
     def error(self, message):  # The normal one ends the program without an "::error::" line.
         raise Stop(f"wrong arguments: {message}")
+
+
+def log_forecasts(resort: Resort, forecasts: dict[str, list[Hour]], outlook: Outlook) -> None:
+    """Prints each number that the result comes from, so that a person can work it out again."""
+    print(f"\n{resort.name}, {resort.middle_m} m, local time. Water in mm and temperature in °C of {', '.join(forecasts)}:")
+    for hours in zip(*forecasts.values()):
+        start = (hours[0].end - timedelta(hours=1)).astimezone(resort.zone)
+        end = hours[0].end.astimezone(resort.zone)
+        print(f"{start:%Y-%m-%d %H:%M} to {end:%H:%M} | "
+              + " | ".join(f"{hour.water_mm:5} {hour.temperature_c:5}" for hour in hours))
+    print(f"{resort.name}: {outlook.average_cm} cm of snow, {outlook.lowest_cm} to {outlook.highest_cm} cm, "
+          f"best day {outlook.best_day}, {outlook.rain_mm} mm of rain")
 
 
 def run(args: list[str], environment: Mapping[str, str]) -> None:
@@ -29,6 +45,12 @@ def run(args: list[str], environment: Mapping[str, str]) -> None:
     # The log of a run is as private as the repository that holds the settings.
     names = ", ".join(resort.name for resort in settings.resorts)
     print(f"Follows {names}. The alert amount is {alert_cm} cm.")
+
+    now = datetime.now(timezone.utc)
+    forecasts = read_forecasts(mode.weather_url, settings.resorts, now)
+    rows = [(resort, work_out(forecasts[resort.name], resort.zone)) for resort in settings.resorts]
+    for resort, outlook in rows:
+        log_forecasts(resort, forecasts[resort.name], outlook)
 
 
 def main(args: list[str], environment: Mapping[str, str]) -> int:
