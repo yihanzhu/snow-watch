@@ -11,6 +11,7 @@ import traceback
 from collections.abc import Mapping
 
 from snow_watch import Stop
+from snow_watch.mode import read_mode
 from snow_watch.settings import read_settings
 
 
@@ -23,9 +24,11 @@ def run(args: list[str], environment: Mapping[str, str]) -> None:
     parser = Arguments(prog="snow_watch")
     parser.add_argument("--settings", required=True, metavar="FILE")
     settings = read_settings(parser.parse_args(args).settings)
+    mode = read_mode(environment)
+    alert_cm = mode.alert_cm or settings.alert_cm
     # The log of a run is as private as the repository that holds the settings.
     names = ", ".join(resort.name for resort in settings.resorts)
-    print(f"Follows {names}. The alert amount is {settings.alert_cm} cm.")
+    print(f"Follows {names}. The alert amount is {alert_cm} cm.")
 
 
 def main(args: list[str], environment: Mapping[str, str]) -> int:

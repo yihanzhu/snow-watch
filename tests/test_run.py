@@ -20,10 +20,10 @@ class RunTest(unittest.TestCase):
         with open(self.settings, "w", encoding="utf-8") as file:
             json.dump({"resorts": ["Bromont", "Sun Peaks"]}, file)
 
-    def start(self):
+    def start(self, mode="live", **more):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = main(["--settings", self.settings], {})
+            code = main(["--settings", self.settings], {"SNOW_MODE": mode, **more})
         self.lines = out.getvalue().splitlines()
         return code
 
@@ -36,6 +36,16 @@ class RunTest(unittest.TestCase):
                               capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 1)
         self.assertRegex(done.stdout.splitlines()[-1], "^::error::cannot open the settings file")
+
+    def test_the_amount_of_the_settings_file_counts(self):
+        with open(self.settings, "w", encoding="utf-8") as file:
+            json.dump({"resorts": ["Bromont", "Sun Peaks"], "alert_cm": 30}, file)
+        self.assertEqual(self.start(), 0)
+        self.assertEqual(self.lines[0], "Follows Bromont, Sun Peaks. The alert amount is 30 cm.")
+
+    def test_a_trial_can_have_its_own_amount(self):
+        self.assertEqual(self.start(mode="trial", SNOW_TRIAL="x", SNOW_AMOUNT="5"), 0)
+        self.assertEqual(self.lines[0], "Follows Bromont, Sun Peaks. The alert amount is 5.0 cm.")
 
 
 if __name__ == "__main__":
