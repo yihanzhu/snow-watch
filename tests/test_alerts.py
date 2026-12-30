@@ -38,12 +38,13 @@ class AlertsTest(unittest.TestCase):
     def test_the_alert_names_the_resorts_that_reach_the_amount(self):
         self.assertTrue(self.send(rows(Stowe=15.0, Bromont=14.9, Big_White=22.5)))
         [alert] = self.github.issues
-        self.assertEqual(alert["title"], "Big White: 22.5 cm of new snow, most on Monday, January 12")
+        self.assertEqual(alert["title"], "Big White: 22.5 cm of snow expected, most on Monday, January 12")
         self.assertEqual(alert["assignees"], [{"login": "Someone"}])
         lines = alert["body"].split("\n")
         self.assertEqual(lines[0], '<!-- snow-watch alert {"averages": {"Big White": 22.5, "Stowe": 15.0}, '
                                    '"time": "2026-01-10T17:17:00+00:00"} -->')
         self.assertEqual([line.split("]")[0] for line in lines if line.startswith("| [")], ["| [Big White", "| [Stowe"])
+        self.assertEqual(lines[1], "The forecast for each resort below reaches the alert amount of 15 cm.")
         self.assertIn("All numbers are forecasts", alert["body"])
         self.assertIn("(https://open-meteo.com/)", alert["body"])
 

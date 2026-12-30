@@ -88,7 +88,7 @@ class RunTest(unittest.TestCase):
     def test_a_run_sends_the_alert_and_writes_the_page(self):
         self.assertEqual(self.start(20), 0)
         alert, page = self.github.issues
-        self.assertEqual(alert["title"], "Sun Peaks: 20.0 cm of new snow, most on Sunday, January 11")
+        self.assertEqual(alert["title"], "Sun Peaks: 20.0 cm of snow expected, most on Sunday, January 11")
         self.assertNotIn("Bromont", alert["body"])
         self.assertEqual(page["title"], "Snow now")
         self.assertRegex(page["body"], r"Sun Peaks\]\(\S+\) \| 20.0 cm \| 10.0 to 30.0 cm "
@@ -141,7 +141,7 @@ class RunTest(unittest.TestCase):
         self.assertTrue(self.weather_url.startswith("http://other/v1/"))
         self.assertEqual(json.dumps(self.github.issues[:2]), before)
         self.assertEqual([issue["title"] for issue in self.github.issues[2:]],
-                         ["[trial x] Sun Peaks: 6.0 cm of new snow, most on Sunday, January 11", "[trial x] Snow now"])
+                         ["[trial x] Sun Peaks: 6.0 cm of snow expected, most on Sunday, January 11", "[trial x] Snow now"])
         self.assertEqual(self.github.pinned, {"I_2"})
         self.github.issues[3]["state"] = "closed"
         self.assertEqual(self.start(6, **trial), 0)

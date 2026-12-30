@@ -48,6 +48,7 @@ class PageTest(unittest.TestCase):
             "| 0.0 cm | 0.0 to 0.0 cm | none | 12.0 mm |",
         ])
         self.assertIn("All numbers are forecasts", page["body"])
+        self.assertIn("Lowest to highest is the snow of the forecast with the least", page["body"])
         self.assertIn("(https://open-meteo.com/)", page["body"])
 
     def test_the_next_run_rewrites_the_same_page(self):

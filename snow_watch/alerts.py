@@ -68,8 +68,9 @@ def send_alert(issues: Issues, known: list[dict], mode: Mode, rows: Sequence[Row
         top, outlook = reached[0]
         memory = json.dumps({"averages": {resort.name: found.average_cm for resort, found in reached},
                              "time": now.isoformat(timespec="seconds")})
-        title = mode.title(f"{top.name}: {outlook.average_cm:.1f} cm of new snow, most on {day_text(outlook.best_day)}")
-        issue = issues.create(title, f"{mode.mark}alert {memory} -->\n{report_text(reached, now)}", for_owner=True)
+        title = mode.title(f"{top.name}: {outlook.average_cm:.1f} cm of snow expected, most on {day_text(outlook.best_day)}")
+        text = f"The forecast for each resort below reaches the alert amount of {alert_cm:g} cm.\n\n{report_text(reached, now)}"
+        issue = issues.create(title, f"{mode.mark}alert {memory} -->\n{text}", for_owner=True)
         print(f"The alert is issue {issue['number']}.")
         return
     if reached:

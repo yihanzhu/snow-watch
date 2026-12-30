@@ -34,8 +34,9 @@ def report_text(rows: Sequence[Row], now: datetime) -> str:
     return "\n".join([
         f"Updated {day_text(local.date())}, {local.year}, at {local:%H:%M} Toronto time.", "", *lines, "",
         "All numbers are forecasts for the 72 hours after the update, for halfway up each resort. They can be "
-        "wrong. New snow, best day and rain are the average of three forecasts: GFS, GEM and ECMWF. "
-        "For the first days, GFS and GEM hold the finer short-range models of the same weather services. "
+        "wrong. New snow, best day and rain are the average of three forecasts: GFS from the USA, GEM from Canada "
+        "and ECMWF from Europe. Lowest to highest is the snow of the forecast with the least and of the one with "
+        "the most. "
         "Each name links to the snow report of the resort.", "",
         "[Weather data by Open-Meteo.com](https://open-meteo.com/)"])
 
