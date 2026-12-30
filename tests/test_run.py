@@ -29,8 +29,11 @@ class RunTest(unittest.TestCase):
         with open(self.settings, "w", encoding="utf-8") as file:
             json.dump({"resorts": ["Bromont", "Sun Peaks"]}, file)
 
-    def start(self, average, day=0, mode="live", **more):
-        """Runs with an average for Sun Peaks. None cuts the run off from the weather service."""
+    def start(self, average, day=0, mode="live", minutes=0, **more):
+        """Runs with an average for Sun Peaks. None cuts the run off from the weather service.
+
+        `minutes` is how long the run reads the forecasts.
+        """
         now = NOON + timedelta(days=day)
 
         def weather(service, url):
@@ -53,7 +56,7 @@ class RunTest(unittest.TestCase):
         with mock.patch("snow_watch.weather.ask", weather), mock.patch("snow_watch.weather.time.sleep"), \
                 mock.patch("snow_watch.__main__.datetime", wraps=datetime) as clock, \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            clock.now.return_value = now
+            clock.now.side_effect = [now, now + timedelta(minutes=minutes)]
             code = main(["--settings", self.settings], {**ENVIRONMENT, "SNOW_MODE": mode, **more})
         self.lines = out.getvalue().splitlines()
         return code
@@ -97,6 +100,14 @@ class RunTest(unittest.TestCase):
             self.assertEqual(self.start(average, day), 0)
             self.assertEqual(len(self.alerts()), count, f"day {day}, {average} cm")
 
+    def test_the_day_of_the_alert_is_the_day_on_which_it_is_sent(self):
+        # The run starts at 23:53 in Toronto, 11 hours and 36 minutes after NOON.
+        self.assertEqual(self.start(20, day=11.6 / 24, minutes=10), 0)
+        self.assertIn('"time": "2026-01-11T05:03', self.github.issues[0]["body"])
+        self.assertIn("Updated Sunday, January 11, 2026, at 00:03", self.github.issues[1]["body"])
+        self.start(20, day=3)
+        self.assertEqual(len(self.alerts()), 1)
+
     def test_the_log_holds_each_hour_that_the_result_comes_from(self):
         self.start(20)
         rows = [line.split("|") for line in self.lines if re.match(r"2026-\d\d-\d\d \d\d:00 to ", line)]
@@ -139,7 +150,7 @@ class RunTest(unittest.TestCase):
     def test_the_page_is_new_when_the_alert_fails(self):
         self.github.assignable.clear()
         self.assertEqual(self.start(20), 1)
-        self.assertRegex(self.lines[-1], "^::error::GitHub made issue 1, but did not assign it to Someone")
+        self.assertRegex(self.lines[-1], "^::error::GitHub did not assign issue 1 to Someone")
         self.assertEqual(self.github.issues[1]["title"], "Snow now")
 
     def test_the_alert_goes_out_when_the_page_fails(self):
@@ -152,7 +163,7 @@ class RunTest(unittest.TestCase):
         self.github.assignable.clear()
         self.github.graphql_error = "No access"
         self.assertEqual(self.start(20), 1)
-        self.assertEqual(self.lines[-1], "::error::GitHub made issue 1, but did not assign it to Someone; "
+        self.assertEqual(self.lines[-1], "::error::GitHub did not assign issue 1 to Someone, so nobody was notified; "
                                          "and GitHub cannot pin the page: No access")
 
 

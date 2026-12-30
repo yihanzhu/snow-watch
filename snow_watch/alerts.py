@@ -1,6 +1,7 @@
 """The alerts. Each one is an issue, and the last one is the memory that keeps the next quiet."""
 
 import json
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,6 +17,7 @@ MUCH_MORE_CM = 10
 
 @dataclass(frozen=True)
 class Alert:
+    issue: dict
     time: datetime
     highest_cm: float
 
@@ -30,42 +32,49 @@ def last_alert(known: list[dict], mode: Mode) -> Alert | None:
     found = []
     for issue in known:
         body = issue["body"] or ""
-        if body.startswith(start + "{"):
+        if body.startswith(start):
             try:
-                data, _ = json.JSONDecoder().raw_decode(body, len(start))
-                alert = Alert(datetime.fromisoformat(data["time"]),
+                # The line must end with the mark, or an edit broke it.
+                data = json.loads(body.partition("\n")[0].rstrip().removeprefix(start).removesuffix(" -->"))
+                alert = Alert(issue, datetime.fromisoformat(data["time"]),
                               max(float(average) for average in data["averages"].values()))
-                if alert.time.tzinfo is None:
-                    raise ValueError("a time without a zone")
+                if alert.time.tzinfo is None or not math.isfinite(alert.highest_cm):
+                    raise ValueError("a time without a zone, or no real number")
             except (ValueError, KeyError, TypeError, AttributeError) as error:
                 raise Stop(f"cannot read the first line of the alert in issue {issue['number']}") from error
             found.append(alert)
     return max(found, key=lambda alert: alert.time, default=None)
 
 
-def is_quiet(last: Alert | None, highest_cm: float, now: datetime) -> bool:
+def is_quiet(last: Alert | None, now: datetime) -> bool:
     """Says if the last alert still counts. Its day and the next two are days in Toronto."""
     if last is None:
         return False
-    days = (now.astimezone(TORONTO).date() - last.time.astimezone(TORONTO).date()).days
-    # Both averages have one decimal. The difference of two such numbers can be 9.999999999999998.
-    return days <= QUIET_DAYS and round(highest_cm - last.highest_cm, 1) < MUCH_MORE_CM
+    return (now.astimezone(TORONTO).date() - last.time.astimezone(TORONTO).date()).days <= QUIET_DAYS
 
 
 def send_alert(issues: Issues, known: list[dict], mode: Mode, rows: Sequence[Row], alert_cm: float,
                now: datetime) -> None:
-    """Makes an alert when a resort reaches the amount and no earlier alert keeps this one quiet."""
+    """Makes an alert when a resort reaches the amount and no earlier alert keeps this one quiet.
+
+    When it makes none, it looks after the alert that still counts: a run can end after it made
+    the issue and before the owner was assigned.
+    """
     reached = most_snow_first([row for row in rows if row[1].average_cm >= alert_cm])
-    if not reached:
-        print(f"No alert: no resort reaches {alert_cm} cm.")
-        return
-    top, outlook = reached[0]
     last = last_alert(known, mode)
-    if is_quiet(last, outlook.average_cm, now):
-        print(f"No alert: the one of {last.time.astimezone(TORONTO):%Y-%m-%d %H:%M} named {last.highest_cm} cm.")
+    quiet = is_quiet(last, now)
+    # Both averages have one decimal. The difference of two such numbers can be 9.999999999999998.
+    if reached and not (quiet and round(reached[0][1].average_cm - last.highest_cm, 1) < MUCH_MORE_CM):
+        top, outlook = reached[0]
+        memory = json.dumps({"averages": {resort.name: found.average_cm for resort, found in reached},
+                             "time": now.isoformat(timespec="seconds")})
+        title = mode.title(f"{top.name}: {outlook.average_cm:.1f} cm of new snow, most on {day_text(outlook.best_day)}")
+        issue = issues.create(title, f"{mode.mark}alert {memory} -->\n{report_text(reached, now)}", for_owner=True)
+        print(f"The alert is issue {issue['number']}.")
         return
-    memory = json.dumps({"averages": {resort.name: found.average_cm for resort, found in reached},
-                         "time": now.isoformat(timespec="seconds")})
-    title = mode.title(f"{top.name}: {outlook.average_cm:.1f} cm of new snow, most on {day_text(outlook.best_day)}")
-    issue = issues.create(title, f"{mode.mark}alert {memory} -->\n{report_text(reached, now)}", for_owner=True)
-    print(f"The alert is issue {issue['number']}.")
+    if reached:
+        print(f"No alert: the one of {last.time.astimezone(TORONTO):%Y-%m-%d %H:%M} named {last.highest_cm} cm.")
+    else:
+        print(f"No alert: no resort reaches {alert_cm} cm.")
+    if quiet:
+        issues.assign_when_never_done(last.issue)

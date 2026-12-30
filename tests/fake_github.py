@@ -12,6 +12,7 @@ class FakeGitHub:
         self.pinned = set()
         self.calls = []
         self.assignable = {"someone"}
+        self.events = {}  # The events of each issue, by its number.
         self.graphql_error = None
         patch = mock.patch("snow_watch.issues.ask", self.ask)
         patch.start()
@@ -22,6 +23,16 @@ class FakeGitHub:
         self.issues.append({"number": number, "node_id": f"I_{number}", "title": title, "body": body,
                             "state": "open", "assignees": [], **more})
         return self.issues[-1]
+
+    def assign(self, issue, names):
+        """As in GitHub, a name that cannot be assigned is left out, and each other one makes an event."""
+        for person in [{"login": name} for name in names if name.lower() in self.assignable]:
+            issue["assignees"] = [*issue["assignees"], person]
+            self.events.setdefault(issue["number"], []).append({"event": "assigned", "assignee": person})
+
+    def notifications(self):
+        """The numbers of the issues that the owner was told of, one for each time."""
+        return [number for number, events in self.events.items() for event in events if event["event"] == "assigned"]
 
     def changes(self):
         """The calls that change something."""
@@ -42,8 +53,15 @@ class FakeGitHub:
             size, page = int(wanted.get("per_page", 30)), int(wanted.get("page", 1))
             return [dict(issue) for issue in found[size * (page - 1):size * page]]
         if method == "POST" and path == issues:
-            names = [name for name in body.get("assignees", []) if name.lower() in self.assignable]
-            return dict(self.add(body["body"], body["title"], assignees=[{"login": name} for name in names]))
+            issue = self.add(body["body"], body["title"])
+            self.assign(issue, body.get("assignees", []))
+            return dict(issue)
+        if method == "POST" and path.endswith("/assignees"):
+            issue = self.issues[int(path.split("/")[-2]) - 1]
+            self.assign(issue, body["assignees"])
+            return dict(issue)
+        if method == "GET" and path.endswith("/events?per_page=100"):
+            return self.events.get(int(path.split("/")[-2]), [])
         if method == "PATCH" and path.startswith(issues + "/"):
             issue = self.issues[int(path.rpartition("/")[2]) - 1]
             issue.update(body)

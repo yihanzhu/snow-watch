@@ -50,12 +50,13 @@ def run(args: list[str], environment: Mapping[str, str]) -> None:
     names = ", ".join(resort.name for resort in settings.resorts)
     print(f"Follows {names}. The alert amount is {alert_cm} cm.")
 
-    now = datetime.now(timezone.utc)
-    forecasts = read_forecasts(mode.weather_url, settings.resorts, now)
+    forecasts = read_forecasts(mode.weather_url, settings.resorts, datetime.now(timezone.utc))
     rows = [(resort, work_out(forecasts[resort.name], resort.zone)) for resort in settings.resorts]
     for resort, outlook in rows:
         log_forecasts(resort, forecasts[resort.name], outlook)
 
+    # The waits for a forecast can pass midnight, and the quiet days count from the day of the alert.
+    now = datetime.now(timezone.utc)
     known = issues.all()
     problems = []
     try:

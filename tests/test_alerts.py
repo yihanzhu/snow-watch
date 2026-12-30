@@ -2,6 +2,7 @@ import contextlib
 import io
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
 from snow_watch import Stop
 from snow_watch.alerts import send_alert
@@ -106,6 +107,8 @@ class AlertsTest(unittest.TestCase):
     def test_an_alert_that_cannot_be_read_stops_the_run(self):
         for memory in ('{"averages": {"Stowe": 20}', '{}', '{"averages": {}, "time": "2026-01-10T17:17:00+00:00"}',
                        '{"averages": {"Stowe": 20}, "time": "2026-01-10T17:17:00"}',
+                       'null', '{"averages": {"Stowe": 20}, "time": "2026-01-10T17:17:00+00:00"} x',
+                       '{"averages": {"Stowe": "NaN"}, "time": "2026-01-10T17:17:00+00:00"}',
                        '{"averages": {"Stowe": "x"}, "time": "2026-01-10T17:17:00+00:00"}',
                        '{"averages": 20, "time": "2026-01-10T17:17:00+00:00"}'):
             self.github.issues.clear()
@@ -114,10 +117,56 @@ class AlertsTest(unittest.TestCase):
                 self.send(rows(Stowe=20))
             self.assertEqual(len(self.github.issues), 1)
 
-    def test_an_alert_that_reaches_nobody_stops_the_run(self):
+    def test_an_alert_that_reaches_nobody_is_assigned_by_the_next_run(self):
         self.github.assignable.clear()
-        with self.assertRaisesRegex(Stop, "did not assign it to Someone"):
+        for _ in range(2):  # It fails until somebody is notified.
+            with self.assertRaisesRegex(Stop, "did not assign issue 1 to Someone"):
+                self.send(rows(Stowe=20))
+        self.github.assignable.add("someone")
+        # Also when the snow is gone from the forecast. After that, all is quiet.
+        self.assertFalse(self.send(rows(Stowe=5)))
+        self.assertFalse(self.send(rows(Stowe=20)))
+        self.assertEqual((len(self.github.issues), self.github.notifications()), (1, [1]))
+
+    def test_a_run_that_ends_before_it_reads_the_answer_makes_one_issue_and_one_notification(self):
+        for assignable, notified in ((set(), []), ({"someone"}, [1])):
+            with self.subTest(assignable):
+                self.github.issues.clear()
+                self.github.events.clear()
+                self.github.assignable = assignable
+                with mock.patch.object(Issues, "check_owner", side_effect=KeyboardInterrupt), \
+                        self.assertRaises(KeyboardInterrupt):
+                    self.send(rows(Stowe=20))
+                self.assertEqual(self.github.notifications(), notified)
+                self.github.assignable = {"someone"}
+                self.assertFalse(self.send(rows(Stowe=20)))
+                self.assertFalse(self.send(rows(Stowe=20)))
+                self.assertEqual((len(self.github.issues), self.github.notifications()), (1, [1]))
+
+    def test_an_owner_who_removes_the_assignment_or_closes_the_alert_hears_nothing_again(self):
+        self.assertTrue(self.send(rows(Stowe=20)))
+        self.github.events[1] += [{"event": "closed"}, {"event": "unassigned", "assignee": {"login": "Someone"}}]
+        self.github.issues[0].update(state="closed", assignees=[])
+        self.assertFalse(self.send(rows(Stowe=20), NOW + DAY))
+        self.assertFalse(self.send(rows(Stowe=20), NOW + 2 * DAY))
+        self.assertEqual((self.github.issues[0]["assignees"], self.github.notifications()), ([], [1]))
+
+    def test_only_an_assignment_of_the_owner_counts(self):
+        self.assertTrue(self.send(rows(Stowe=20)))
+        self.github.events[1] = [{"event": "labeled"}, {"event": "assigned", "assignee": {"login": "other"}},
+                                 {"event": "assigned", "assignee": None},
+                                 {"event": "unassigned", "assignee": {"login": "Someone"}}]
+        self.github.issues[0]["assignees"] = [{"login": "other"}]
+        self.send(rows(Stowe=20))
+        self.assertEqual(self.github.issues[0]["assignees"], [{"login": "other"}, {"login": "Someone"}])
+
+    def test_an_alert_after_its_quiet_days_is_left_alone(self):
+        self.github.assignable.clear()
+        with self.assertRaises(Stop):
             self.send(rows(Stowe=20))
+        self.github.assignable.add("someone")
+        self.assertFalse(self.send(rows(Stowe=5), NOW + 3 * DAY))
+        self.assertEqual(self.github.notifications(), [])
 
 
 if __name__ == "__main__":

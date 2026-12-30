@@ -41,16 +41,33 @@ class Issues:
         return [issue for issue in found if "pull_request" not in issue]  # For GitHub, these are issues too.
 
     def create(self, title: str, body: str, for_owner: bool = False) -> dict:
-        """Makes an issue. With `for_owner`, it is assigned to the owner, so GitHub notifies them.
-
-        GitHub leaves out an assignee that it does not accept, and says nothing. Nobody would
-        then hear of the alert, so that stops the run.
-        """
+        """Makes an issue. With `for_owner`, it is assigned to the owner, so GitHub notifies them."""
         issue = self.ask("POST", f"/repos/{self.repository}/issues",
                          {"title": title, "body": body, "assignees": [self.owner] if for_owner else []})
-        if for_owner and self.owner.lower() not in [person["login"].lower() for person in issue["assignees"]]:
-            raise Stop(f"GitHub made issue {issue['number']}, but did not assign it to {self.owner}")
+        if for_owner:
+            self.check_owner(issue)
         return issue
+
+    def is_owner(self, person: dict | None) -> bool:
+        return person is not None and person["login"].lower() == self.owner.lower()
+
+    def check_owner(self, issue: dict) -> None:
+        """GitHub leaves out an assignee that it does not accept, and says nothing. Nobody would
+        then hear of the alert, so that stops the run."""
+        if not any(map(self.is_owner, issue["assignees"])):
+            raise Stop(f"GitHub did not assign issue {issue['number']} to {self.owner}, so nobody was notified")
+
+    def assign_when_never_done(self, issue: dict) -> None:
+        """Assigns an issue to the owner, unless it once was. So an owner who removes the assignment
+        hears nothing again. GitHub keeps an event "assigned" for each assignment, also for the
+        one that comes with a new issue."""
+        if any(map(self.is_owner, issue["assignees"])):
+            return
+        path = f"/repos/{self.repository}/issues/{issue['number']}"
+        events = self.ask("GET", path + "/events?per_page=100")
+        if not any(event["event"] == "assigned" and self.is_owner(event["assignee"]) for event in events):
+            print(f"Nobody was notified of issue {issue['number']} yet. Assigns it again.")
+            self.check_owner(self.ask("POST", path + "/assignees", {"assignees": [self.owner]}))
 
     def rewrite(self, number: int, title: str, body: str) -> None:
         """Replaces the text of an issue, and opens it when it is closed."""
