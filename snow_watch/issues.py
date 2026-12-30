@@ -1,4 +1,4 @@
-"""The issues of the private repository. They hold the page "Snow now"."""
+"""The issues of the private repository. They hold the page "Snow now" and the alerts."""
 
 import itertools
 from collections.abc import Mapping
@@ -16,6 +16,7 @@ class Issues:
 
         self.api = value("GITHUB_API_URL").rstrip("/")
         self.repository = value("GITHUB_REPOSITORY")
+        self.owner = value("GITHUB_REPOSITORY_OWNER")
         self.headers = {"Authorization": "Bearer " + value("GITHUB_TOKEN"),
                         "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
@@ -39,8 +40,17 @@ class Issues:
             found += page
         return [issue for issue in found if "pull_request" not in issue]  # For GitHub, these are issues too.
 
-    def create(self, title: str, body: str) -> dict:
-        return self.ask("POST", f"/repos/{self.repository}/issues", {"title": title, "body": body})
+    def create(self, title: str, body: str, for_owner: bool = False) -> dict:
+        """Makes an issue. With `for_owner`, it is assigned to the owner, so GitHub notifies them.
+
+        GitHub leaves out an assignee that it does not accept, and says nothing. Nobody would
+        then hear of the alert, so that stops the run.
+        """
+        issue = self.ask("POST", f"/repos/{self.repository}/issues",
+                         {"title": title, "body": body, "assignees": [self.owner] if for_owner else []})
+        if for_owner and self.owner.lower() not in [person["login"].lower() for person in issue["assignees"]]:
+            raise Stop(f"GitHub made issue {issue['number']}, but did not assign it to {self.owner}")
+        return issue
 
     def rewrite(self, number: int, title: str, body: str) -> None:
         """Replaces the text of an issue, and opens it when it is closed."""

@@ -32,7 +32,7 @@ class PageTest(unittest.TestCase):
     def test_the_first_run_makes_the_page_and_pins_it(self):
         self.update()
         [page] = self.github.issues
-        self.assertEqual(page["title"], "Snow now")
+        self.assertEqual((page["title"], page["assignees"]), ("Snow now", []))
         self.assertEqual(self.github.pinned, {"I_1"})
         lines = page["body"].split("\n")
         self.assertEqual(lines[0], "<!-- snow-watch page -->")

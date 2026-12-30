@@ -58,6 +58,9 @@ class RunTest(unittest.TestCase):
         self.lines = out.getvalue().splitlines()
         return code
 
+    def alerts(self):
+        return [issue["title"] for issue in self.github.issues if " alert {" in issue["body"]]
+
     def test_a_good_run(self):
         self.assertEqual(self.start(20), 0)
         self.assertEqual(self.lines[0], "Follows Bromont, Sun Peaks. The alert amount is 15 cm.")
@@ -73,18 +76,26 @@ class RunTest(unittest.TestCase):
             json.dump({"resorts": ["Bromont", "Sun Peaks"], "alert_cm": 30}, file)
         self.assertEqual(self.start(20), 0)
         self.assertEqual(self.lines[0], "Follows Bromont, Sun Peaks. The alert amount is 30 cm.")
+        self.assertEqual(self.alerts(), [])
 
     def test_a_trial_can_have_its_own_amount(self):
         self.assertEqual(self.start(20, mode="trial", SNOW_TRIAL="x", SNOW_AMOUNT="5"), 0)
         self.assertEqual(self.lines[0], "Follows Bromont, Sun Peaks. The alert amount is 5.0 cm.")
 
-    def test_a_run_writes_the_page(self):
+    def test_a_run_sends_the_alert_and_writes_the_page(self):
         self.assertEqual(self.start(20), 0)
-        [page] = self.github.issues
+        alert, page = self.github.issues
+        self.assertEqual(alert["title"], "Sun Peaks: 20.0 cm of new snow, most on Sunday, January 11")
+        self.assertNotIn("Bromont", alert["body"])
         self.assertEqual(page["title"], "Snow now")
         self.assertRegex(page["body"], r"Sun Peaks\]\(\S+\) \| 20.0 cm \| 10.0 to 30.0 cm "
                                        r"\| Sunday, January 11 .*\n\| \[Bromont\]")
         self.assertTrue(self.weather_url.startswith("https://api.open-meteo.com/"))
+
+    def test_the_days_after_an_alert(self):
+        for day, average, count in ((0, 20, 1), (1, 25, 1), (1, 30, 2), (3, 20, 2), (4, 20, 3)):
+            self.assertEqual(self.start(average, day), 0)
+            self.assertEqual(len(self.alerts()), count, f"day {day}, {average} cm")
 
     def test_the_log_holds_each_hour_that_the_result_comes_from(self):
         self.start(20)
@@ -114,11 +125,35 @@ class RunTest(unittest.TestCase):
     def test_a_trial_changes_no_real_issue(self):
         self.start(20)
         before = json.dumps(self.github.issues)
-        self.assertEqual(self.start(6, mode="trial", SNOW_TRIAL="x", SNOW_WEATHER_URL="http://other"), 0)
+        trial = {"mode": "trial", "SNOW_TRIAL": "x", "SNOW_AMOUNT": "5", "SNOW_WEATHER_URL": "http://other"}
+        self.assertEqual(self.start(6, **trial), 0)
         self.assertTrue(self.weather_url.startswith("http://other/v1/"))
-        self.assertEqual(json.dumps(self.github.issues[:1]), before)
-        self.assertEqual([issue["title"] for issue in self.github.issues[1:]], ["[trial x] Snow now"])
-        self.assertEqual(self.github.pinned, {"I_1"})
+        self.assertEqual(json.dumps(self.github.issues[:2]), before)
+        self.assertEqual([issue["title"] for issue in self.github.issues[2:]],
+                         ["[trial x] Sun Peaks: 6.0 cm of new snow, most on Sunday, January 11", "[trial x] Snow now"])
+        self.assertEqual(self.github.pinned, {"I_2"})
+        self.github.issues[3]["state"] = "closed"
+        self.assertEqual(self.start(6, **trial), 0)
+        self.assertEqual((len(self.github.issues), self.github.issues[3]["state"]), (4, "open"))
+
+    def test_the_page_is_new_when_the_alert_fails(self):
+        self.github.assignable.clear()
+        self.assertEqual(self.start(20), 1)
+        self.assertRegex(self.lines[-1], "^::error::GitHub made issue 1, but did not assign it to Someone")
+        self.assertEqual(self.github.issues[1]["title"], "Snow now")
+
+    def test_the_alert_goes_out_when_the_page_fails(self):
+        self.github.graphql_error = "No access"
+        self.assertEqual(self.start(20), 1)
+        self.assertEqual(len(self.alerts()), 1)
+        self.assertEqual(self.lines[-1], "::error::GitHub cannot pin the page: No access")
+
+    def test_when_both_fail_the_error_line_names_both(self):
+        self.github.assignable.clear()
+        self.github.graphql_error = "No access"
+        self.assertEqual(self.start(20), 1)
+        self.assertEqual(self.lines[-1], "::error::GitHub made issue 1, but did not assign it to Someone; "
+                                         "and GitHub cannot pin the page: No access")
 
 
 if __name__ == "__main__":

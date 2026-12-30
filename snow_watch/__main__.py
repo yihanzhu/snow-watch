@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
 from snow_watch import Stop
+from snow_watch.alerts import send_alert
 from snow_watch.issues import Issues
 from snow_watch.mode import read_mode
 from snow_watch.page import update_page
@@ -55,7 +56,18 @@ def run(args: list[str], environment: Mapping[str, str]) -> None:
     for resort, outlook in rows:
         log_forecasts(resort, forecasts[resort.name], outlook)
 
-    update_page(issues, issues.all(), mode, rows, now)
+    known = issues.all()
+    problems = []
+    try:
+        send_alert(issues, known, mode, rows, alert_cm, now)
+    except Stop as error:  # The page must be new also when the alert fails.
+        problems.append(str(error))
+    try:
+        update_page(issues, known, mode, rows, now)
+    except Stop as error:
+        problems.append(str(error))
+    if problems:
+        raise Stop("; and ".join(problems))
 
 
 def main(args: list[str], environment: Mapping[str, str]) -> int:

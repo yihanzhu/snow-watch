@@ -3,7 +3,7 @@
 from unittest import mock
 
 ENVIRONMENT = {"GITHUB_TOKEN": "secret", "GITHUB_API_URL": "https://api.example",
-               "GITHUB_REPOSITORY": "someone/private"}
+               "GITHUB_REPOSITORY": "someone/private", "GITHUB_REPOSITORY_OWNER": "Someone"}
 
 
 class FakeGitHub:
@@ -11,6 +11,7 @@ class FakeGitHub:
         self.issues = []
         self.pinned = set()
         self.calls = []
+        self.assignable = {"someone"}
         self.graphql_error = None
         patch = mock.patch("snow_watch.issues.ask", self.ask)
         patch.start()
@@ -19,7 +20,7 @@ class FakeGitHub:
     def add(self, body, title="", **more):
         number = len(self.issues) + 1
         self.issues.append({"number": number, "node_id": f"I_{number}", "title": title, "body": body,
-                            "state": "open", **more})
+                            "state": "open", "assignees": [], **more})
         return self.issues[-1]
 
     def changes(self):
@@ -41,7 +42,8 @@ class FakeGitHub:
             size, page = int(wanted.get("per_page", 30)), int(wanted.get("page", 1))
             return [dict(issue) for issue in found[size * (page - 1):size * page]]
         if method == "POST" and path == issues:
-            return dict(self.add(body["body"], body["title"]))
+            names = [name for name in body.get("assignees", []) if name.lower() in self.assignable]
+            return dict(self.add(body["body"], body["title"], assignees=[{"login": name} for name in names]))
         if method == "PATCH" and path.startswith(issues + "/"):
             issue = self.issues[int(path.rpartition("/")[2]) - 1]
             issue.update(body)
