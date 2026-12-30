@@ -1,4 +1,4 @@
-"""Runs the whole program, with saved forecasts."""
+"""Runs the whole program, with saved forecasts and a GitHub in memory."""
 
 import contextlib
 import io
@@ -15,12 +15,14 @@ from unittest import mock
 
 from snow_watch.__main__ import main
 from snow_watch.web import NoAnswer
+from tests.fake_github import ENVIRONMENT, FakeGitHub
 
 NOON = datetime(2026, 1, 10, 17, 17, tzinfo=timezone.utc)  # In Toronto.
 
 
 class RunTest(unittest.TestCase):
     def setUp(self):
+        self.github = FakeGitHub(self)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.settings = os.path.join(folder.name, "settings.json")
@@ -52,7 +54,7 @@ class RunTest(unittest.TestCase):
                 mock.patch("snow_watch.__main__.datetime", wraps=datetime) as clock, \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             clock.now.return_value = now
-            code = main(["--settings", self.settings], {"SNOW_MODE": mode, **more})
+            code = main(["--settings", self.settings], {**ENVIRONMENT, "SNOW_MODE": mode, **more})
         self.lines = out.getvalue().splitlines()
         return code
 
@@ -76,6 +78,14 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.start(20, mode="trial", SNOW_TRIAL="x", SNOW_AMOUNT="5"), 0)
         self.assertEqual(self.lines[0], "Follows Bromont, Sun Peaks. The alert amount is 5.0 cm.")
 
+    def test_a_run_writes_the_page(self):
+        self.assertEqual(self.start(20), 0)
+        [page] = self.github.issues
+        self.assertEqual(page["title"], "Snow now")
+        self.assertRegex(page["body"], r"Sun Peaks\]\(\S+\) \| 20.0 cm \| 10.0 to 30.0 cm "
+                                       r"\| Sunday, January 11 .*\n\| \[Bromont\]")
+        self.assertTrue(self.weather_url.startswith("https://api.open-meteo.com/"))
+
     def test_the_log_holds_each_hour_that_the_result_comes_from(self):
         self.start(20)
         rows = [line.split("|") for line in self.lines if re.match(r"2026-\d\d-\d\d \d\d:00 to ", line)]
@@ -86,15 +96,29 @@ class RunTest(unittest.TestCase):
         self.assertIn("Sun Peaks, 1639.0 m, local time. Water in mm and temperature in °C of GFS, GEM, ECMWF:", self.lines)
         self.assertIn("Sun Peaks: 20.0 cm of snow, 10.0 to 30.0 cm, best day 2026-01-11, 0.0 mm of rain", self.lines)
 
-    def test_a_run_without_weather_fails(self):
-        self.assertEqual(self.start(None), 1)
+    def test_a_run_without_weather_fails_and_changes_nothing(self):
+        self.start(20)
+        before = json.dumps(self.github.issues)
+        self.github.calls.clear()
+        self.assertEqual(self.start(None, day=5), 1)
         self.assertEqual(self.lines[-1], "::error::cannot read all forecasts: Open-Meteo did not answer")
+        self.assertEqual(json.dumps(self.github.issues), before)
+        self.assertEqual(self.github.changes(), [])
 
     def test_a_trial_can_have_its_own_weather_address(self):
         self.start(20)
         self.assertTrue(self.weather_url.startswith("https://api.open-meteo.com/v1/"))
         self.start(20, mode="trial", SNOW_TRIAL="x", SNOW_WEATHER_URL="http://other")
         self.assertTrue(self.weather_url.startswith("http://other/v1/"))
+
+    def test_a_trial_changes_no_real_issue(self):
+        self.start(20)
+        before = json.dumps(self.github.issues)
+        self.assertEqual(self.start(6, mode="trial", SNOW_TRIAL="x", SNOW_WEATHER_URL="http://other"), 0)
+        self.assertTrue(self.weather_url.startswith("http://other/v1/"))
+        self.assertEqual(json.dumps(self.github.issues[:1]), before)
+        self.assertEqual([issue["title"] for issue in self.github.issues[1:]], ["[trial x] Snow now"])
+        self.assertEqual(self.github.pinned, {"I_1"})
 
 
 if __name__ == "__main__":

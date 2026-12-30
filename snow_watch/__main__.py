@@ -12,7 +12,9 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
 from snow_watch import Stop
+from snow_watch.issues import Issues
 from snow_watch.mode import read_mode
+from snow_watch.page import update_page
 from snow_watch.resorts import Resort
 from snow_watch.settings import read_settings
 from snow_watch.snow import Hour, Outlook, work_out
@@ -41,6 +43,7 @@ def run(args: list[str], environment: Mapping[str, str]) -> None:
     parser.add_argument("--settings", required=True, metavar="FILE")
     settings = read_settings(parser.parse_args(args).settings)
     mode = read_mode(environment)
+    issues = Issues(environment)
     alert_cm = mode.alert_cm or settings.alert_cm
     # The log of a run is as private as the repository that holds the settings.
     names = ", ".join(resort.name for resort in settings.resorts)
@@ -51,6 +54,8 @@ def run(args: list[str], environment: Mapping[str, str]) -> None:
     rows = [(resort, work_out(forecasts[resort.name], resort.zone)) for resort in settings.resorts]
     for resort, outlook in rows:
         log_forecasts(resort, forecasts[resort.name], outlook)
+
+    update_page(issues, issues.all(), mode, rows, now)
 
 
 def main(args: list[str], environment: Mapping[str, str]) -> int:
