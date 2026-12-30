@@ -56,7 +56,7 @@ class WeatherTest(unittest.TestCase):
         self.assertEqual(len(self.addresses), 1)
         self.assertTrue(self.addresses[0].startswith("http://weather/v1/forecast?"))
         self.assertEqual(self.query(0), {
-            "latitude": "44.5264,45.2953", "longitude": "-72.797,-72.637", "elevation": "804.5,372.5",
+            "latitude": "44.5264,45.2953", "longitude": "-72.797,-72.637", "elevation": "747.5,372.5",
             "hourly": "precipitation,temperature_2m", "models": "gfs_seamless,gem_seamless,ecmwf_ifs025",
             "start_hour": "2026-01-10T11:00", "end_hour": "2026-01-13T10:00",
             "timeformat": "unixtime", "timezone": "GMT"})

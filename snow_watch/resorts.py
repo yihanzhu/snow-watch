@@ -16,6 +16,9 @@ The heights come from the article of each resort in the English Wikipedia, excep
 - Whistler Blackcomb: the top is the "Highest Lift Accessed Elevation" of the resort itself
   (whistlerblackcomb.com, Mountain Info). The base is Creekside, the lower of its two bases.
 - Whiteface: the top is the one that Wikipedia calls "lift-served".
+- Stowe: the "Base Skiing Elevation" (1,280 ft) and the "Highest Skiing Elevation" (3,625 ft) of
+  the resort itself (stowe.com, Guest Services and Mountain Info).
+- Jay Peak: the resort itself (jaypeakresort.com/skiing-riding/mountain).
 - Mount St. Louis Moonstone: skiresort.com. The numbers in Wikipedia do not agree with each other.
 """
 
@@ -92,9 +95,9 @@ RESORTS = {resort.name: resort for resort in (
            "https://www.holidayvalley.com/snow-report/"),
     Resort("Whiteface", "New York", 44.3574, -73.8839, 372, 1337,
            "https://whiteface.com/mountain/conditions/"),
-    Resort("Jay Peak", "Vermont", 44.9316, -72.516, 553, 1177,
+    Resort("Jay Peak", "Vermont", 44.9316, -72.516, 533, 1177,
            "https://jaypeakresort.com/skiing-riding/snow-report-maps/snow-report"),
-    Resort("Stowe", "Vermont", 44.5264, -72.797, 475, 1134,
+    Resort("Stowe", "Vermont", 44.5264, -72.797, 390, 1105,
            "https://www.stowe.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx"),
     Resort("Killington", "Vermont", 43.6113, -72.8111, 355, 1293,
            "https://killington.com/mountain-report"),
