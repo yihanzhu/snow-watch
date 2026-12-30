@@ -1,0 +1,47 @@
+"""Starts Snow Watch: python3 -m snow_watch --settings FILE
+
+Exit 0 means that the run is good. In each other case the last line starts with
+"::error::", which GitHub shows at the top of the run, and says why.
+"""
+
+import argparse
+import os
+import sys
+import traceback
+from collections.abc import Mapping
+
+from snow_watch import Stop
+from snow_watch.settings import read_settings
+
+
+class Arguments(argparse.ArgumentParser):
+    def error(self, message):  # The normal one ends the program without an "::error::" line.
+        raise Stop(f"wrong arguments: {message}")
+
+
+def run(args: list[str], environment: Mapping[str, str]) -> None:
+    parser = Arguments(prog="snow_watch")
+    parser.add_argument("--settings", required=True, metavar="FILE")
+    settings = read_settings(parser.parse_args(args).settings)
+    # The log of a run is as private as the repository that holds the settings.
+    names = ", ".join(resort.name for resort in settings.resorts)
+    print(f"Follows {names}. The alert amount is {settings.alert_cm} cm.")
+
+
+def main(args: list[str], environment: Mapping[str, str]) -> int:
+    try:
+        run(args, environment)
+        return 0
+    except Stop as error:
+        reason = str(error)
+    except Exception as error:  # Also a fault in the program must end with a reason.
+        traceback.print_exc()
+        reason = f"the program has a fault: {type(error).__name__}: {error}"
+    # GitHub reads one line, and the log can mix the two outputs when one is still full.
+    sys.stderr.flush()
+    print("::error::" + " ".join(reason.split()), flush=True)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], os.environ))
